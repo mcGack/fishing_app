@@ -9,7 +9,10 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN chmod +x db/release.sh \
+RUN apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && chmod +x db/release.sh \
   # Runtime potrzebuje tylko `node` – npm CLI (pacote/sigstore/ip-address/…)
   # zostawia w obrazie HIGH z Trivy i nie jest używany w produkcji.
   && rm -rf \
