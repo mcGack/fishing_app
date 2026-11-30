@@ -5,35 +5,63 @@ export const API_BASE = import.meta.env.VITE_API_URL || '/api';
 // Adres serwera Socket.IO. Pusty string = ten sam origin co frontend.
 export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || '';
 
-const TOKEN_KEY = 'token';
-const USER_KEY = 'user';
+// Token dostępu trzymamy WYŁĄCZNIE w pamięci modułu – nie trafia do localStorage/dysku,
+// więc podatność XSS nie pozwoli odczytać go „z magazynu”. Sesję po odświeżeniu strony
+// odtwarza refresh token w cookie HttpOnly (patrz tryRefresh).
+let accessToken = null;
+let accessExp = 0; // ms
+let currentUser = null;
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
+// Sprzątanie po starszych wersjach aplikacji, które zapisywały JWT w localStorage.
+try {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+} catch { /* brak dostępu do storage – ignorujemy */ }
 
-export const saveSession = ({ token, user }) => {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
-};
-
-export const clearSession = () => {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-};
-
-/** Czy JWT w localStorage jest jeszcze ważny (z 10-sekundowym marginesem). */
-export const hasValidToken = () => {
+const decodeExpMs = (token) => {
   try {
-    const token = getToken();
-    if (!token) return false;
-    const { exp } = JSON.parse(atob(token.split('.')[1]));
-    return exp * 1000 > Date.now() + 10_000;
+    const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(b64)).exp * 1000;
   } catch {
-    return false;
+    return 0;
   }
 };
 
+export const getToken = () => accessToken;
+export const getUser = () => currentUser;
+
+export const saveSession = ({ token, user }) => {
+  accessToken = token;
+  accessExp = decodeExpMs(token);
+  currentUser = user;
+};
+
+export const clearSession = () => {
+  accessToken = null;
+  accessExp = 0;
+  currentUser = null;
+};
+
+/** Czy JWT w pamięci jest jeszcze ważny (z 10-sekundowym marginesem). */
+export const hasValidToken = () => !!accessToken && accessExp > Date.now() + 10_000;
+
 // Jedno odświeżanie naraz – równoległe żądania z wygasłym tokenem czekają na ten sam wynik.
 let refreshPromise = null;
+
+const doRefresh = async () => {
+  const r = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+  if (!r.ok) throw new Error('refresh failed');
+  const data = await r.json();
+  saveSession(data);
+  return data.user;
+};
+
+// Refresh token jest rotowany, a cookie jest współdzielone między kartami – bez blokady
+// dwie karty odświeżające jednocześnie mogłyby się wzajemnie wylogować.
+const withRefreshLock = (fn) =>
+    typeof navigator !== 'undefined' && navigator.locks
+        ? navigator.locks.request('auth-refresh', fn)
+        : fn();
 
 /**
  * Wymienia refresh token (cookie HttpOnly, wysyłane automatycznie) na nowy JWT.
@@ -41,19 +69,13 @@ let refreshPromise = null;
  */
 export const tryRefresh = () => {
   if (!refreshPromise) {
-    refreshPromise = fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
-      .then(async (r) => {
-        if (!r.ok) throw new Error('refresh failed');
-        const data = await r.json();
-        saveSession(data);
-        return data.user;
-      })
-      .catch(() => {
-        clearSession();
-        window.dispatchEvent(new Event('auth:logout'));
-        return null;
-      })
-      .finally(() => { refreshPromise = null; });
+    refreshPromise = withRefreshLock(doRefresh)
+        .catch(() => {
+          clearSession();
+          window.dispatchEvent(new Event('auth:logout'));
+          return null;
+        })
+        .finally(() => { refreshPromise = null; });
   }
   return refreshPromise;
 };
@@ -98,6 +120,8 @@ export const apiRequest = async (endpoint, method = 'GET', body = null, { retry 
 export const logoutRequest = async () => {
   try {
     await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+  } catch {
+    // brak sieci – sesję lokalną i tak czyścimy poniżej
   } finally {
     clearSession();
   }

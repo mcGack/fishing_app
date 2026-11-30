@@ -3,19 +3,20 @@ import { apiRequest, saveSession } from '../../api/client';
 
 const DEMO_PASSWORD = 'haslo123';
 
-export default function LoginPanel({ onLogin }) {
+export default function LoginPanel({ onLogin, notice = '' }) {
     const [mode, setMode] = useState('login'); // 'login' | 'register'
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [fullName, setFullName] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [remember, setRemember] = useState(false);
 
     const doLogin = async (mail, pass) => {
         setError('');
         setLoading(true);
         try {
-            const data = await apiRequest('/auth/login', 'POST', { email: mail, password: pass });
+            const data = await apiRequest('/auth/login', 'POST', { email: mail, password: pass, remember });
             saveSession(data);
             onLogin(data.user);
         } catch (e) {
@@ -65,6 +66,14 @@ export default function LoginPanel({ onLogin }) {
                     {mode === 'register' && <small style={{ color: '#64748b' }}>Minimum 12 znaków.</small>}
                 </div>
 
+                {mode === 'login' && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', fontSize: '14px' }}>
+                        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                        Pozostań zalogowany na tym urządzeniu
+                    </label>
+                )}
+
+                {notice && !error && <p style={{ color: '#b45309' }}>{notice}</p>}
                 {error && <p style={{ color: '#dc2626' }}>{error}</p>}
 
                 <button type="submit" disabled={loading}
@@ -79,7 +88,7 @@ export default function LoginPanel({ onLogin }) {
                     {mode === 'login' ? 'Zarejestruj się' : 'Zaloguj się'}
                 </a>
             </p>
-
+            {/*
             <hr style={{ margin: '16px 0' }} />
             <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 8px' }}>Szybkie logowanie (konta demo):</p>
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -92,6 +101,7 @@ export default function LoginPanel({ onLogin }) {
                     ⚙️ Admin
                 </button>
             </div>
+            */}
         </div>
     );
 }

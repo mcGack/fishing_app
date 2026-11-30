@@ -127,7 +127,9 @@ Na VM Oracle ten sam Compose czyta sekrety z `/home/opc/secrets/fishing.env` (`d
 | `PG_POOL_MAX` | `8` | rozmiar puli połączeń (× liczba instancji < `max_connections`) |
 | `JWT_SECRET` | wartość deweloperska | **wymagane w produkcji, min. 32 znaki** |
 | `JWT_EXPIRES_IN` | `15m` | ważność tokena dostępu |
-| `REFRESH_TOKEN_DAYS` | `30` | ważność refresh tokena (cookie) |
+| `REFRESH_TOKEN_DAYS` | `30` | ważność refresh tokena (cookie) przy „Pozostań zalogowany” |
+| `REFRESH_TOKEN_DAYS_PRIVILEGED` | `1` | maks. ważność refresh tokena dla ról `ADMIN` i `JUDGE` (dni) |
+| `REFRESH_SESSION_HOURS` | `12` | maks. ważność sesji bez „Pozostań zalogowany” (godziny) |
 | `CORS_ORIGIN` | – (brak = tylko ten sam origin) | dozwolone originy (CSV); nigdy `*` |
 | `REDIS_URL` | – | adapter Redis dla Socket.IO i store rate-limitera (wymagane przy >1 instancji) |
 | `TRUST_PROXY_HOPS` | `1` | liczba reverse proxy przed aplikacją (poprawne IP dla rate limitingu) |
@@ -173,4 +175,4 @@ CI/CD z bramką DAST (OWASP ZAP), automatycznym deployem na VM Oracle (`git push
 
 - brak procedury usunięcia konta i eksportu danych użytkownika (RODO)
 - brak testów integracyjnych w CI (wymagają bazy) – jest skrypt e2e uruchamiany ręcznie; DAST (ZAP baseline) stawia compose w pipeline
-- token dostępu trzymany w pamięci/`localStorage` – ograniczony do 15 min, sesję chroni cookie HttpOnly
+- token dostępu trzymany tylko w pamięci przeglądarki (bez `localStorage`) – ograniczony do 15 min, sesję chroni cookie HttpOnly
