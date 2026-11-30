@@ -6,22 +6,17 @@ import CreateTournament from './components/Admin/CreateTournament';
 import AddCatchForm from './components/Judge/AddCatchForm';
 import LoginPanel from './components/Auth/LoginPanel';
 import TournamentChat from './components/Chat/TournamentChat';
-import { hasValidToken, tryRefresh, logoutRequest } from './api/client';
+import { tryRefresh, logoutRequest } from './api/client';
+import useIdleLogout from './hooks/useIdleLogout';
 
-// Użytkownik z localStorage, jeśli token jeszcze ważny
-function loadSession() {
-    try {
-        const user = JSON.parse(localStorage.getItem('user'));
-        return hasValidToken() && user ? user : null;
-    } catch {
-        return null;
-    }
-}
+// Limity bezczynności (minuty) – krótsze dla ról uprzywilejowanych
+const IDLE_TIMEOUT_MIN = { ADMIN: 15, JUDGE: 30, ANGLER: 60 };
 
 export default function App() {
-    const [user, setUser] = useState(loadSession);
-    // Gdy JWT wygasł, próbujemy przedłużyć sesję refresh tokenem (cookie) zanim pokażemy logowanie
-    const [restoring, setRestoring] = useState(() => !loadSession());
+    // Token dostępu żyje tylko w pamięci – po odświeżeniu strony odtwarzamy sesję refresh tokenem (cookie HttpOnly)
+    const [user, setUser] = useState(null);
+    const [restoring, setRestoring] = useState(true);
+    const [notice, setNotice] = useState('');
     const [activeTab, setActiveTab] = useState('tournaments');
     const [selectedTournament, setSelectedTournament] = useState(null);
 
@@ -37,12 +32,20 @@ export default function App() {
         return () => window.removeEventListener('auth:logout', onLogout);
     }, []);
 
-    const logout = async () => {
+    const logout = async (message = '') => {
         await logoutRequest();
+        setNotice(message);
         setUser(null);
         setSelectedTournament(null);
         setActiveTab('tournaments');
     };
+
+    // Automatyczne wylogowanie po bezczynności (hook musi być przed wczesnymi return)
+    useIdleLogout({
+        enabled: !!user,
+        timeoutMs: (IDLE_TIMEOUT_MIN[user?.role] ?? 30) * 60 * 1000,
+        onIdle: () => logout('Wylogowano z powodu bezczynności.'),
+    });
 
     const shell = (children) => (
         <div style={{ fontFamily: 'sans-serif', backgroundColor: '#f4f6f8', minHeight: '100vh', padding: '20px' }}>
@@ -51,7 +54,7 @@ export default function App() {
     );
 
     if (restoring) return shell(<p style={{ textAlign: 'center', color: '#64748b' }}>Przywracanie sesji...</p>);
-    if (!user) return shell(<LoginPanel onLogin={setUser} />);
+    if (!user) return shell(<LoginPanel onLogin={(u) => { setNotice(''); setUser(u); }} notice={notice} />);
 
     const roleLabel = { ADMIN: 'Administrator', JUDGE: 'Sędzia', ANGLER: 'Wędkarz' }[user.role];
 
@@ -64,7 +67,7 @@ export default function App() {
                 </div>
                 <div style={{ textAlign: 'right', fontSize: '14px' }}>
                     <div>👤 {user.full_name} <span style={{ color: '#94a3b8' }}>({roleLabel})</span></div>
-                    <button onClick={logout} style={{ marginTop: '6px', background: '#ef4444', color: '#fff', border: 'none', padding: '5px 12px', borderRadius: '4px', cursor: 'pointer' }}>
+                    <button onClick={() => logout()} style={{ marginTop: '6px', background: '#ef4444', color: '#fff', border: 'none', padding: '5px 12px', borderRadius: '4px', cursor: 'pointer' }}>
                         Wyloguj
                     </button>
                 </div>

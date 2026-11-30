@@ -62,6 +62,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (min. 32 chars)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
       REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-30}
+      REFRESH_TOKEN_DAYS_PRIVILEGED: ${REFRESH_TOKEN_DAYS_PRIVILEGED:-1}
+      REFRESH_SESSION_HOURS: ${REFRESH_SESSION_HOURS:-12}
       # Frontend jest na tym samym origin (nginx proxuje /api) – CORS tylko dla dev-serwera Vite
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}

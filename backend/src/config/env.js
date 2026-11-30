@@ -22,12 +22,18 @@ const corsOrigins = (process.env.CORS_ORIGIN || '')
   .map((o) => o.trim())
   .filter(Boolean);
 
+const positive = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+const refreshTokenDaysPrivileged = positive(process.env.REFRESH_TOKEN_DAYS_PRIVILEGED, 1);
+const refreshSessionHours = positive(process.env.REFRESH_SESSION_HOURS, 12);
+
 module.exports = {
   isProd,
   port: Number(process.env.PORT || 5000),
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   refreshTokenDays: Number(process.env.REFRESH_TOKEN_DAYS || 30),
+  refreshTokenDaysPrivileged,
+  refreshSessionHours,
   databaseUrl,
   redisUrl: process.env.REDIS_URL || '',
   corsOrigins,

@@ -1,7 +1,7 @@
 const db = require('../config/db');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const { isProd, jwtSecret, jwtExpiresIn, refreshTokenDays } = require('../config/env');
+const { isProd, jwtSecret, jwtExpiresIn } = require('../config/env');
 const refreshTokens = require('../services/refreshTokens');
 const {
   parseText, parseEmail, isValidPassword, PASSWORD_MIN, PASSWORD_MAX_BYTES, handleError,
@@ -13,27 +13,32 @@ const BCRYPT_ROUNDS = 12;
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', BCRYPT_ROUNDS);
 
 const REFRESH_COOKIE = 'refresh_token';
-const refreshCookieOptions = {
+const refreshCookieBase = {
   httpOnly: true,
   secure: isProd,
   sameSite: 'strict',
   path: '/api/auth',
-  maxAge: refreshTokenDays * 24 * 60 * 60 * 1000,
 };
+
+// „Zapamiętaj mnie” = cookie trwałe (maxAge z polityki wg roli).
+// Bez zaznaczenia = cookie sesyjne (bez maxAge) – przeglądarka usuwa je przy zamknięciu.
+// Serwer i tak pilnuje własnego terminu ważności tokena (expires_at w bazie).
+const refreshCookieOptions = (role, persistent) =>
+    persistent ? { ...refreshCookieBase, maxAge: refreshTokens.ttlMs(role, true) } : refreshCookieBase;
 
 const publicUser = (u) => ({ id: u.id, email: u.email, full_name: u.full_name, role: u.role });
 
 const signAccessToken = (user) =>
-  jwt.sign(
-    { id: user.id, email: user.email, role: user.role, full_name: user.full_name },
-    jwtSecret,
-    { algorithm: 'HS256', expiresIn: jwtExpiresIn }
-  );
+    jwt.sign(
+        { id: user.id, email: user.email, role: user.role, full_name: user.full_name },
+        jwtSecret,
+        { algorithm: 'HS256', expiresIn: jwtExpiresIn }
+    );
 
 /** Wystawia parę tokenów: krótki JWT w odpowiedzi, długi refresh token w cookie HttpOnly. */
-const respondWithSession = async (res, user, status = 200) => {
-  const refresh = await refreshTokens.issue(user.id);
-  res.cookie(REFRESH_COOKIE, refresh, refreshCookieOptions);
+const respondWithSession = async (res, user, { persistent = false, status = 200 } = {}) => {
+  const refresh = await refreshTokens.issue(user.id, { role: user.role, persistent });
+  res.cookie(REFRESH_COOKIE, refresh, refreshCookieOptions(user.role, persistent));
   res.status(status).json({ token: signAccessToken(user), user: publicUser(user) });
 };
 
@@ -53,9 +58,9 @@ exports.register = async (req, res) => {
     // Pojedynczy INSERT – unikalność pilnuje baza (indeks na lower(email)),
     // więc dwa równoczesne zapisy nie kończą się błędem 500.
     const { rows } = await db.query(
-      `INSERT INTO users (email, password_hash, full_name, role)
+        `INSERT INTO users (email, password_hash, full_name, role)
        VALUES ($1, $2, $3, 'ANGLER') RETURNING id, email, full_name, role`,
-      [email, hash, fullName]
+        [email, hash, fullName]
     );
     res.status(201).json({ message: 'Zarejestrowano pomyślnie', user: rows[0] });
   } catch (err) {
@@ -80,7 +85,8 @@ exports.login = async (req, res) => {
     if (!user || !ok) {
       return res.status(401).json({ message: 'Nieprawidłowy email lub hasło' });
     }
-    await respondWithSession(res, user);
+    // Tylko jawne `true` włącza trwałą sesję – domyślnie sesja kończy się z zamknięciem przeglądarki.
+    await respondWithSession(res, user, { persistent: req.body.remember === true });
   } catch (err) {
     handleError(res, err, 'Błąd logowania');
   }
@@ -94,10 +100,10 @@ exports.refresh = async (req, res) => {
   try {
     const rotated = await refreshTokens.rotate(token);
     if (!rotated) {
-      res.clearCookie(REFRESH_COOKIE, { path: refreshCookieOptions.path });
+      res.clearCookie(REFRESH_COOKIE, { path: refreshCookieBase.path });
       return res.status(401).json({ message: 'Sesja wygasła. Zaloguj się ponownie.' });
     }
-    res.cookie(REFRESH_COOKIE, rotated.token, refreshCookieOptions);
+    res.cookie(REFRESH_COOKIE, rotated.token, refreshCookieOptions(rotated.user.role, rotated.persistent));
     res.json({ token: signAccessToken(rotated.user), user: rotated.user });
   } catch (err) {
     handleError(res, err, 'Błąd odświeżania sesji');
@@ -108,7 +114,7 @@ exports.logout = async (req, res) => {
   const token = req.cookies && req.cookies[REFRESH_COOKIE];
   try {
     await refreshTokens.revoke(token);
-    res.clearCookie(REFRESH_COOKIE, { path: refreshCookieOptions.path });
+    res.clearCookie(REFRESH_COOKIE, { path: refreshCookieBase.path });
     res.status(204).end();
   } catch (err) {
     handleError(res, err, 'Błąd wylogowania');
