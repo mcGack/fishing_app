@@ -1,0 +1,30 @@
+services:
+  waf:
+    build:
+      context: ./waf
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      BACKEND_URL: http://backend:5000
+      FRONTEND_URL: http://frontend:8080
+      MODSEC_RULE_ENGINE: ${MODSEC_RULE_ENGINE:-DetectionOnly}
+    volumes:
+      - ./waf/modsecurity.conf:/etc/modsecurity/modsecurity.conf:ro
+      - ./waf/crs-setup.conf:/etc/modsecurity/crs-setup.conf:ro
+      - waf_logs:/var/log/modsecurity
+    depends_on:
+      - backend
+      - frontend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  # Odcinamy bezpośredni port 8080 frontendu na hoście – ruch wejściowy idzie przez `waf`
+  frontend:
+    ports: []
+
+volumes:
+  waf_logs:
