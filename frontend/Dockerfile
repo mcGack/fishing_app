@@ -12,7 +12,10 @@ RUN npm run build
 # 1.29+ (Alpine 3.23): nowszy openssl/brotli niż 1.27. apk upgrade domyka HIGH/CRITICAL.
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 USER root
-RUN apk update && apk upgrade --no-cache
+RUN apk update && apk upgrade --no-cache \
+ && mkdir -p /var/log/nginx/fail2ban \
+ && touch /var/log/nginx/fail2ban/access.log /var/log/nginx/fail2ban/error.log \
+ && chown -R nginx:nginx /var/log/nginx/fail2ban
 USER nginx
 # Adres backendu, do którego nginx proxuje /api i /socket.io
 ENV BACKEND_URL=http://backend:5000

@@ -1,5 +1,6 @@
 # Lokalne odwzorowanie architektury docelowej:
-#   frontend (nginx, reverse proxy / load balancer) -> N x backend -> postgres + redis
+#   Varnish (CDN) -> frontend (nginx: limity AntyDDoS + logi) -> N x backend -> postgres + redis
+#   Fail2ban czyta logi nginx i banuje w iptables (łańcuch DOCKER-USER) – IPS.
 #
 #   export JWT_SECRET=$(openssl rand -base64 48)      # PowerShell: $env:JWT_SECRET = "<min. 32 znaki>"
 #   docker compose up --build -d --scale backend=3
@@ -7,7 +8,7 @@
 #   docker compose --env-file /home/opc/secrets/fishing.env up -d --build
 #   docker compose run --rm -e NODE_ENV=development backend npm run db:seed   # konta demo (haslo123)
 #
-# Aplikacja: http://localhost:8080
+# Aplikacja: http://localhost:8080  (port publikuje Varnish, nie nginx)
 #
 # Schemat bazy NIE jest wgrywany przez docker-entrypoint-initdb.d (działa tylko na pustym
 # wolumenie, więc zmiany schematu nie trafiałyby do istniejącej bazy). Zamiast tego
@@ -86,10 +87,58 @@ services:
       BACKEND_URL: http://backend:5000
       CSP_CONNECT_SRC: "'self'"
       HSTS_MAX_AGE: ${HSTS_MAX_AGE:-0}
-    ports:
-      - "8080:8080"
+    volumes:
+      - nginx-logs:/var/log/nginx/fail2ban
     depends_on:
       - backend
 
+  # CDN: oficjalny obraz Varnish Cache. Jedyny opublikowany port HTTP.
+  varnish:
+    image: varnish:stable
+    environment:
+      VARNISH_SIZE: 128M
+    volumes:
+      - ./infra/varnish/default.vcl:/etc/varnish/default.vcl:ro
+    tmpfs:
+      - /var/lib/varnish/varnishd:exec
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - "8080:80"
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "varnishadm", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # IPS: oficjalny obraz crazymax/fail2ban. Host network, żeby reguły trafiły w DOCKER-USER.
+  fail2ban:
+    image: crazymax/fail2ban:1.1.0
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      TZ: Europe/Warsaw
+      F2B_LOG_LEVEL: INFO
+      F2B_DB_PURGE_AGE: 7d
+    volumes:
+      - fail2ban-data:/data
+      - ./infra/fail2ban/jail.d:/data/jail.d:ro
+      - ./infra/fail2ban/filter.d:/data/filter.d:ro
+      - nginx-logs:/var/log/nginx/fail2ban:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  nginx-logs:
+  fail2ban-data:

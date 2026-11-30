@@ -1,0 +1,39 @@
+# WAF jest opcjonalny. Nie wchodzi w zwykłe `docker compose up`.
+#   docker compose -f docker-compose.yml -f docker-compose.waf.yml up -d --build
+# Silnik startuje w DetectionOnly (loguje, nie blokuje), dopóki MODSEC_RULE_ENGINE=On.
+
+services:
+  waf:
+    build:
+      context: ./waf
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      BACKEND_URL: http://backend:5000
+      FRONTEND_URL: http://frontend:8080
+      MODSEC_RULE_ENGINE: ${MODSEC_RULE_ENGINE:-DetectionOnly}
+    volumes:
+      - ./waf/modsecurity.conf:/etc/modsecurity/modsecurity.conf:ro
+      - ./waf/crs-setup.conf:/etc/modsecurity/crs-setup.conf:ro
+      - ./waf/exclusions.conf:/etc/modsecurity/exclusions.conf:ro
+      - waf_logs:/var/log/modsecurity
+    depends_on:
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  # Port 8080 bierze WAF. !reset zdejmuje publikację Varnisha z bazowego compose
+  # (sama pusta lista zostałaby doklejona i port zostałby zajęty).
+  varnish:
+    ports: !reset []
+
+  frontend:
+    ports: []
+
+volumes:
+  waf_logs:

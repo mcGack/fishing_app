@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { apiRequest, saveSession } from '../../api/client';
 
 const DEMO_PASSWORD = 'haslo123';
@@ -11,16 +11,37 @@ export default function LoginPanel({ onLogin, notice = '' }) {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [remember, setRemember] = useState(false);
+    const [captcha, setCaptcha] = useState({ id: '', svg: '' });
+    const [captchaText, setCaptchaText] = useState('');
+
+    const loadCaptcha = async () => {
+        const data = await apiRequest('/auth/captcha');
+        setCaptcha({ id: data.id, svg: data.svg });
+        setCaptchaText('');
+    };
+
+    useEffect(() => {
+        loadCaptcha().catch((e) => setError(e.message));
+    }, []);
+
+    const captchaFields = () => ({ captchaId: captcha.id, captchaText });
 
     const doLogin = async (mail, pass) => {
         setError('');
+        if (!captchaText.trim()) {
+            setError('Wpisz kod z obrazka.');
+            return;
+        }
         setLoading(true);
         try {
-            const data = await apiRequest('/auth/login', 'POST', { email: mail, password: pass, remember });
+            const data = await apiRequest('/auth/login', 'POST', {
+                email: mail, password: pass, remember, ...captchaFields(),
+            });
             saveSession(data);
             onLogin(data.user);
         } catch (e) {
             setError(e.message);
+            loadCaptcha().catch(() => {});
         } finally {
             setLoading(false);
         }
@@ -29,12 +50,23 @@ export default function LoginPanel({ onLogin, notice = '' }) {
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (mode === 'login') return doLogin(email, password);
+        if (!captchaText.trim()) {
+            setError('Wpisz kod z obrazka.');
+            return;
+        }
         try {
             setError('');
-            await apiRequest('/auth/register', 'POST', { email, password, full_name: fullName });
-            await doLogin(email, password);
+            setLoading(true);
+            const data = await apiRequest('/auth/register', 'POST', {
+                email, password, full_name: fullName, ...captchaFields(),
+            });
+            saveSession(data);
+            onLogin(data.user);
         } catch (e) {
             setError(e.message);
+            loadCaptcha().catch(() => {});
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -73,6 +105,22 @@ export default function LoginPanel({ onLogin, notice = '' }) {
                     </label>
                 )}
 
+                <div style={{ marginBottom: '12px' }}>
+                    <label style={{ display: 'block', marginBottom: '4px' }}>Kod z obrazka:</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                        {captcha.svg
+                            ? <img alt="Kod weryfikacyjny" style={{ height: '52px', background: '#f1f5f9', borderRadius: '4px' }}
+                                   src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(captcha.svg)}`} />
+                            : <span style={{ fontSize: '13px', color: '#64748b' }}>Ładowanie obrazka…</span>}
+                        <button type="button" onClick={() => loadCaptcha().catch((err) => setError(err.message))}
+                                style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0 }}>
+                            Inny obrazek
+                        </button>
+                    </div>
+                    <input style={input} value={captchaText} onChange={(e) => setCaptchaText(e.target.value)}
+                           autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={16} />
+                </div>
+
                 {notice && !error && <p style={{ color: '#b45309' }}>{notice}</p>}
                 {error && <p style={{ color: '#dc2626' }}>{error}</p>}
 
@@ -90,7 +138,7 @@ export default function LoginPanel({ onLogin, notice = '' }) {
             </p>
             {/*
             <hr style={{ margin: '16px 0' }} />
-            <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 8px' }}>Szybkie logowanie (konta demo):</p>
+            <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 8px' }}>Szybkie logowanie (konta demo) – najpierw kod z obrazka:</p>
             <div style={{ display: 'flex', gap: '8px' }}>
                 <button style={quickBtn('#10b981')} disabled={loading}
                         onClick={() => doLogin('jan.kowalski@gmail.com', DEMO_PASSWORD)}>

@@ -11,7 +11,8 @@ Projekt powstał w ramach laboratorium **Bezpieczeństwo serwerów i aplikacji W
 | Frontend | React 18, Vite 5, socket.io-client |
 | Backend | Node.js 22, Express 4, Socket.IO 4 |
 | Uwierzytelnianie | JWT 15 min (HS256) + refresh token w cookie HttpOnly, bcrypt (cost 12) |
-| Zabezpieczenia HTTP | helmet, express-rate-limit (+ Redis store), CORS z listy, limit body 16 kB |
+| Zabezpieczenia HTTP | helmet, express-rate-limit (+ Redis store), CORS z listy, limit body 16 kB, captcha (svg-captcha) na logowaniu |
+| Brzeg | Varnish Cache (CDN), nginx `limit_req`/`limit_conn` (AntyDDoS), Fail2ban (IPS, łańcuch `DOCKER-USER`) |
 | Baza danych | PostgreSQL 16 (sterownik `pg`), migracje `node-pg-migrate` |
 | Skalowanie czatu | Redis 7 + `@socket.io/redis-adapter` |
 | Konteneryzacja | Docker (obrazy bez roota), Docker Compose, nginx-unprivileged |
@@ -29,6 +30,10 @@ Projekt powstał w ramach laboratorium **Bezpieczeństwo serwerów i aplikacji W
 - Ranking liczony w SQL (`RANK()` po łącznej wadze → największej rybie → liczbie ryb); zawody `DRAFT` niewidoczne dla wędkarzy (404)
 - Czat per zawody przez WebSocket; dostęp tylko dla uczestników i organizatorów; dociąganie pominiętych wiadomości po reconnect; rozłączenie po wygaśnięciu tokena i automatyczne ponowne połączenie z nowym; throttling 5 wiadomości / 5 s
 - Rate limiting: 300 żądań/min na `/api`, 10 prób / 15 min na `/api/auth` (licznik w Redis przy wielu instancjach)
+- AntyBot: obrazek z `svg-captcha` przy logowaniu i rejestracji (kod jednorazowy w Redis, 5 min). Działa po HTTP – bez zewnętrznej usługi
+- CDN: Varnish przed nginx, cache `/assets/*` (nagłówek `X-Cache`); API, czat i HTML nie są cache'owane
+- AntyDDoS na brzegu nginx: globalnie 80 żądań/s, 20/s z jednego adresu, limity połączeń, timeout nagłówka 10 s
+- IPS: Fail2ban czyta log nginx i banuje adres w iptables (`DOCKER-USER`) po serii 401/403 na `/api/auth` albo po odrzuceniach `limit_req`/`limit_conn`. Adresy z sieci prywatnej (healthcheck, DAST z runnera) są pomijane
 - Odpowiedzi błędów nie zdradzają szczegółów wewnętrznych; identyczna odpowiedź dla złego hasła i nieistniejącego konta
 - Health-checki `GET /health` i `GET /ready`, graceful shutdown, konfiguracja przez zmienne środowiskowe; w produkcji brak `JWT_SECRET` (≥ 32 znaki) lub `DATABASE_URL` zatrzymuje start
 
@@ -54,11 +59,13 @@ backend/            Express + Socket.IO
 frontend/           React + Vite
   src/components    Auth, Tournaments, Judge, Chat, Admin
   src/api/client.js wrapper fetch: odświeżanie sesji, retry po 401
-  nginx.conf.template  reverse proxy + nagłówki bezpieczeństwa (CSP, HSTS…)
+  nginx.conf.template  reverse proxy, nagłówki, limity AntyDDoS, log dla Fail2ban
+infra/varnish/      VCL oficjalnego obrazu Varnish (CDN przed nginx)
+infra/fail2ban/     jaile i filtry Fail2ban (IPS)
 infra/azure/        propozycja wdrożenia w Azure (README, deploy.sh, api.yaml)
 infra/oci/          CI/CD + DAST na GitHubie i Oracle Cloud (ZAP, OCIR, DevOps)
 .github/workflows/  CI/CD (testy, audyt, Trivy, DAST/ZAP, OIDC do Azure, OCIR)
-docker-compose.yml  pełny stack: nginx → N × backend → PostgreSQL + Redis (+ job migracji)
+docker-compose.yml  Varnish → nginx → N × backend → PostgreSQL + Redis (+ Fail2ban, job migracji)
 ```
 
 ## Uruchomienie – środowisko deweloperskie
@@ -102,7 +109,7 @@ Hasło dla wszystkich: `haslo123`
 
 ## Uruchomienie – Docker Compose (pełny stack)
 
-Odwzorowanie architektury docelowej: nginx jako reverse proxy, kilka instancji backendu, Redis do rozgłaszania czatu między instancjami, PostgreSQL.
+Odwzorowanie architektury docelowej: Varnish jako cache statycznych plików, nginx jako reverse proxy (limity i logi), kilka instancji backendu, Redis do rozgłaszania czatu między instancjami, PostgreSQL. Fail2ban banuje adresy w zaporze hosta.
 
 ```bash
 # JWT_SECRET jest wymagany (min. 32 znaki) – compose odmówi startu bez niego
@@ -111,7 +118,9 @@ docker compose up --build -d --scale backend=2
 docker compose run --rm -e NODE_ENV=development backend npm run db:seed   # konta demo (opcjonalnie)
 ```
 
-Aplikacja: http://localhost:8080. Usługa `migrate` uruchamia migracje przed startem backendu (tak jak krok release w chmurze); backend działa z `NODE_ENV=production`. Zatrzymanie: `docker compose down` (z `-v` usuwa też dane).
+Aplikacja: http://localhost:8080 (port wystawia Varnish). Usługa `migrate` uruchamia migracje przed startem backendu (tak jak krok release w chmurze); backend działa z `NODE_ENV=production`. Zatrzymanie: `docker compose down` (z `-v` usuwa też dane).
+
+Logowanie w tym stosie pyta o kod z obrazka (`GET /api/auth/captcha`). Obrazek jest generowany lokalnie, bez usługi zewnętrznej.
 
 Na VM Oracle ten sam Compose czyta sekrety z `/home/opc/secrets/fishing.env` (`docker compose --env-file …`). Plik nie wchodzi do Gita. Szczegóły: [`infra/oci/README.md`](infra/oci/README.md).
 
@@ -140,8 +149,9 @@ Frontend: `VITE_API_URL`, `VITE_SOCKET_URL` (opcjonalne; domyślnie ścieżki wz
 
 | Metoda i ścieżka | Dostęp | Opis |
 |---|---|---|
-| `POST /api/auth/register` | publiczny | rejestracja (rola ANGLER); hasło 12–72 znaki |
-| `POST /api/auth/login` | publiczny | logowanie: JWT (15 min) + cookie `refresh_token` |
+| `GET /api/auth/captcha` | publiczny | obrazek SVG i `id` jednorazowego kodu (nie wlicza się do limitu 10/15 min) |
+| `POST /api/auth/register` | publiczny | rejestracja (rola ANGLER, captcha); hasło 12–72 znaki; od razu sesja |
+| `POST /api/auth/login` | publiczny | logowanie (captcha): JWT (15 min) + cookie `refresh_token` |
 | `POST /api/auth/refresh` | cookie | nowy JWT, refresh token rotowany |
 | `POST /api/auth/logout` | cookie | unieważnienie refresh tokena |
 | `GET /api/tournaments` | publiczny (+ opcjonalny JWT) | lista zawodów; `DRAFT` tylko dla organizatorów; pole `is_registered` |
