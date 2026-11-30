@@ -7,3 +7,4 @@
 10096	IGNORE	sygnatury czasowe w hashed assetach frontendu, nie w API
 10109	IGNORE	SPA – baseline nie wykonuje JS; pokrycie API jest przez nginx /api i osobny skan staging
 10049	IGNORE	długi cache /assets/* jest zamierzony (hash w nazwie pliku Vite)
+10050	IGNORE	Varnish dokłada Age i X-Cache; cache /assets/ jest zamierzony, API ma Cache-Control: no-store
