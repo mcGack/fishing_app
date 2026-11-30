@@ -1,5 +1,23 @@
 # Szablon przetwarzany przez obraz nginx przy starcie (envsubst na ${BACKEND_URL}, ${CSP_CONNECT_SRC}).
 # Obraz nginx-unprivileged: proces bez roota, nasłuch na porcie 8080.
+# Plik jest wstawiany do bloku http. Strefy limit_* muszą być tutaj, nie wewnątrz server.
+
+# AntyDDoS na brzegu (ngx_http_limit_req_module / limit_conn_module, część nginx).
+# global – sufit całej instancji, gdy powódź idzie z wielu adresów.
+# perip – jeden klient nie zalewa Node. Burst + nodelay odcina nadmiar od razu (429), bez kolejki.
+limit_req_zone $server_name zone=global:1m rate=80r/s;
+limit_req_zone $binary_remote_addr zone=perip:10m rate=20r/s;
+limit_conn_zone $server_name zone=totalconn:1m;
+limit_conn_zone $binary_remote_addr zone=peripconn:10m;
+
+# Adres klienta do logów i limitów. Ufamy tylko łączu z sieci prywatnej (Varnish w Compose
+# albo ingress w chmurze). real_ip_recursive bierze prawy, niepodrobiony wpis X-Forwarded-For.
+set_real_ip_from 10.0.0.0/8;
+set_real_ip_from 172.16.0.0/12;
+set_real_ip_from 192.168.0.0/16;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+
 server {
     listen 8080;
     server_name _;
@@ -8,6 +26,23 @@ server {
 
     server_tokens off;
     client_max_body_size 64k;
+    # Wolne nagłówki / ciało (slowloris) zrywamy zanim zajmą worker. Nie ruszamy send_timeout –
+    # dotyczy już otwartego WebSocketu.
+    client_header_timeout 10s;
+    client_body_timeout 10s;
+
+    limit_req zone=global burst=200 nodelay;
+    limit_req zone=perip burst=100 nodelay;
+    limit_conn totalconn 300;
+    limit_conn peripconn 40;
+    limit_req_status 429;
+    limit_conn_status 429;
+
+    # Stdout zostaje dla `docker logs`. Kopia na pliku jest dla Fail2ban (osobny kontener).
+    access_log /dev/stdout combined;
+    access_log /var/log/nginx/fail2ban/access.log combined;
+    error_log /dev/stderr warn;
+    error_log /var/log/nginx/fail2ban/error.log warn;
 
     gzip on;
     gzip_types text/plain text/css application/json application/javascript image/svg+xml;
@@ -63,12 +98,14 @@ server {
 
     # Statyczne assety z długim cache (Vite nadaje hash w nazwach plików).
     # `expires` ustawia Cache-Control bez add_header – nagłówki bezpieczeństwa są dziedziczone.
+    # Varnish trzyma kopię według tego nagłówka (CDN przed tym nginx).
     location /assets/ {
         expires 1y;
     }
 
-    # SPA fallback
+    # SPA: no-cache, żeby Varnish nie zapamiętał index.html na rok.
     location / {
+        expires -1;
         try_files $uri $uri/ /index.html;
     }
 }

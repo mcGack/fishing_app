@@ -107,7 +107,7 @@ Zmiana wchodzi na VM dopiero po merge do `master` i po kliknięciu **Review depl
 
 ## Bramka DAST w GitHub Actions (działa bez konta OCI)
 
-Po `npm test` / Trivy runner stawia ten sam stos co lokalnie (`nginx → backend → postgres + redis`), czeka na `/healthz` i `/api/tournaments`, potem `zaproxy/action-baseline@v0.15.0` skanuje `http://127.0.0.1:8080`.
+Po `npm test` / Trivy runner stawia ten sam stos co lokalnie (`Varnish → nginx → backend → postgres + redis`, obok Fail2ban), czeka na `/healthz` i `/api/tournaments`, potem `zaproxy/action-baseline@v0.15.0` skanuje `http://127.0.0.1:8080`.
 
 - `fail_action: true` – dowolny FAIL albo WARN, którego nie ma w `.zap/rules.tsv`, wywala job.
 - Raporty lądują w artefaktach workflow (`zap-baseline-compose`).

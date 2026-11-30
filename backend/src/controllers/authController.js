@@ -6,6 +6,7 @@ const refreshTokens = require('../services/refreshTokens');
 const {
   parseText, parseEmail, isValidPassword, PASSWORD_MIN, PASSWORD_MAX_BYTES, handleError,
 } = require('../utils/validation');
+const captcha = require('../middleware/captcha');
 
 const BCRYPT_ROUNDS = 12;
 // Porównanie z tym hashem wykonujemy, gdy konto nie istnieje – czas odpowiedzi
@@ -52,6 +53,9 @@ exports.register = async (req, res) => {
   if (!isValidPassword(password)) {
     return res.status(400).json({ message: `Hasło musi mieć od ${PASSWORD_MIN} do ${PASSWORD_MAX_BYTES} znaków.` });
   }
+  if (!(await captcha.consume(req.body))) {
+    return res.status(403).json({ message: 'Nieprawidłowy kod z obrazka. Odśwież i spróbuj ponownie.' });
+  }
 
   try {
     const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
@@ -62,7 +66,8 @@ exports.register = async (req, res) => {
        VALUES ($1, $2, $3, 'ANGLER') RETURNING id, email, full_name, role`,
         [email, hash, fullName]
     );
-    res.status(201).json({ message: 'Zarejestrowano pomyślnie', user: rows[0] });
+    // Jedno wyzwanie captcha na rejestrację – od razu sesja, bez drugiego logowania.
+    await respondWithSession(res, rows[0], { status: 201 });
   } catch (err) {
     if (err.code === '23505') {
       return res.status(409).json({ message: 'Konto z tym adresem e-mail już istnieje.' });
@@ -75,6 +80,9 @@ exports.login = async (req, res) => {
   const { email, password } = req.body;
   if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
     return res.status(400).json({ message: 'Podaj adres e-mail i hasło.' });
+  }
+  if (!(await captcha.consume(req.body))) {
+    return res.status(403).json({ message: 'Nieprawidłowy kod z obrazka. Odśwież i spróbuj ponownie.' });
   }
 
   try {

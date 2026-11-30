@@ -79,8 +79,8 @@ function buildApp() {
   const authLimiter = rateLimit({
     windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
     store: limiterStore('rl:auth:'),
-    // odświeżanie sesji jest rutynowe – limitujemy tylko logowanie i rejestrację
-    skip: (req) => req.path === '/refresh' || req.path === '/logout',
+    // Odświeżanie sesji i pobranie obrazka są rutynowe – limitujemy zgadywanie haseł.
+    skip: (req) => req.path === '/refresh' || req.path === '/logout' || req.path === '/captcha',
     message: { message: 'Zbyt wiele prób logowania. Spróbuj ponownie za 15 minut.' },
   });
 

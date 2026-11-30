@@ -1,0 +1,24 @@
+# Bany idą w DOCKER-USER (ruch na opublikowane porty omija INPUT).
+# iptables-allports nie zależy od portu kontenera po DNAT.
+# Prywatne zakresy: healthchecki, DAST z hosta CI i sieć Dockera – nie banujemy samego proxy.
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+bantime = 15m
+findtime = 15m
+backend = auto
+banaction = iptables-allports
+chain = DOCKER-USER
+
+[fishing-auth]
+enabled = true
+filter = fishing-auth
+logpath = /var/log/nginx/fail2ban/access.log
+maxretry = 12
+
+[fishing-flood]
+enabled = true
+filter = fishing-flood
+logpath = /var/log/nginx/fail2ban/error.log
+maxretry = 40
+findtime = 1m
+bantime = 15m
