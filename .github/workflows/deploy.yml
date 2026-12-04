@@ -32,7 +32,7 @@ jobs:
         run: |
           bash infra/oci/check-secrets.sh audit
           bash infra/oci/check-secrets.sh self-test
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Backend – zależności, audyt, testy
