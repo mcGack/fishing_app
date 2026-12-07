@@ -12,6 +12,7 @@ const db = require('./src/config/db');
 const { connectRedis, createSocketAdapter, getRedisClient, closeRedis } = require('./src/config/redis');
 
 const authRoutes = require('./src/routes/authRoutes');
+const accountRoutes = require('./src/routes/accountRoutes');
 const tournamentRoutes = require('./src/routes/tournamentRoutes');
 const registrationRoutes = require('./src/routes/registrationRoutes');
 const catchRoutes = require('./src/routes/catchRoutes');
@@ -86,6 +87,7 @@ function buildApp() {
 
   app.use('/api', apiLimiter);
   app.use('/api/auth', authLimiter, authRoutes);
+  app.use('/api/account', accountRoutes);
   app.use('/api/tournaments', tournamentRoutes);
   app.use('/api/registrations', registrationRoutes);
   app.use('/api/catches', catchRoutes);
@@ -100,6 +102,9 @@ function buildApp() {
   return app;
 }
 
+module.exports = { buildApp };
+
+if (require.main === module) {
 (async () => {
   // Redis najpierw – rate limiter i adapter Socket.IO potrzebują połączenia przy budowie aplikacji.
   await connectRedis();
@@ -141,3 +146,4 @@ function buildApp() {
   console.error('Nie udało się uruchomić serwera:', err.message);
   process.exit(1);
 });
+}

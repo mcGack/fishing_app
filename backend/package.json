@@ -8,7 +8,8 @@
     "db:migrate": "node-pg-migrate up -m db/migrations --migration-file-language sql",
     "db:migrate:down": "node-pg-migrate down -m db/migrations --migration-file-language sql",
     "db:seed": "node db/seedUsers.js",
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test test/captcha.test.js test/env.test.js test/validation.test.js",
+    "test:integration": "node --test test/integration/account.test.js"
   },
   "dependencies": {
     "@socket.io/redis-adapter": "^8.3.0",

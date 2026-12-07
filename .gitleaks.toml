@@ -1,0 +1,17 @@
+title = "fishing_app"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "placeholdery w przykładach, nie prawdziwe sekrety"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)fishing\.env\.example$''',
+]
+regexes = [
+  '''change-me-to-a-random-string-of-at-least-32-characters''',
+  '''replace-with-openssl-rand''',
+  '''dast-ci-secret-not-for-production-use-32b''',
+  '''integration-test-secret-at-least-32b''',
+]
