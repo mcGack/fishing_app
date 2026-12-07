@@ -107,11 +107,18 @@ jobs:
             bash infra/oci/check-secrets.sh prepare "$APP_DIR" "$SECRETS_FILE"
             # L8: CIS/STIG na hoście (sysctl, sshd). Idempotentne.
             sudo bash infra/oci/apply-hardening.sh || true
-            sudo docker compose \
+            if ! sudo docker compose \
               -f docker-compose.yml \
               -f docker-compose.hardened.yml \
               --env-file "$SECRETS_FILE" \
-              up -d --build
+              up -d --build; then
+              sudo docker compose \
+                -f docker-compose.yml \
+                -f docker-compose.hardened.yml \
+                --env-file "$SECRETS_FILE" \
+                logs --tail=80 postgres redis varnish
+              exit 1
+            fi
             sudo docker compose \
               -f docker-compose.yml \
               -f docker-compose.hardened.yml \
