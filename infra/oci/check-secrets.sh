@@ -138,7 +138,29 @@ prepare() {
       ;;
   esac
   assert_jwt "$sec_real"
+  ensure_redis_password "$sec_real"
   echo "secrets OK: $sec_real"
+}
+
+# CIS Redis: hasło wymagane przez docker-compose.hardened.yml – dołóż, jeśli brak.
+ensure_redis_password() {
+  local file="$1" line value
+  line=$(grep -E '^[[:space:]]*(export[[:space:]]+)?REDIS_PASSWORD=' "$file" | head -n 1 || true)
+  if [ -n "$line" ]; then
+    value=${line#*=}
+    value=${value#"${value%%[![:space:]]*}"}
+    value=${value%\"}
+    value=${value#\"}
+    if [ "${#value}" -lt 16 ]; then
+      echo "REDIS_PASSWORD za krótkie (min. 16 znaków)." >&2
+      exit 1
+    fi
+    return 0
+  fi
+  value=$(openssl rand -base64 24 | tr -d '\n/=+' | head -c 32)
+  printf '\n# wygenerowane przez check-secrets (CIS Redis AUTH)\nREDIS_PASSWORD=%s\n' "$value" >> "$file"
+  chmod 600 "$file" 2>/dev/null || sudo chmod 600 "$file"
+  echo "Dodano REDIS_PASSWORD do $file"
 }
 
 self_test() {

@@ -18,6 +18,17 @@ services:
       - ./waf/crs-setup.conf:/etc/modsecurity/crs-setup.conf:ro
       - ./waf/exclusions.conf:/etc/modsecurity/exclusions.conf:ro
       - waf_logs:/var/log/modsecurity
+    # L8 / CIS Docker
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+      - /run
     depends_on:
       frontend:
         condition: service_healthy

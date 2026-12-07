@@ -124,6 +124,8 @@ Logowanie w tym stosie pyta o kod z obrazka (`GET /api/auth/captcha`). Obrazek j
 
 Na VM Oracle ten sam Compose czyta sekrety z `/home/opc/secrets/fishing.env` (`docker compose --env-file …`). Plik nie wchodzi do Gita. Szczegóły: [`infra/oci/README.md`](infra/oci/README.md).
 
+**L8 hardening (CIS/STIG):** `docker compose -f docker-compose.yml -f docker-compose.hardened.yml` (cap_drop, read-only, limity, Redis AUTH, Postgres bez portu na hoście). Host: `sudo bash infra/oci/apply-hardening.sh`. Opis: [`docs/SPRAWOZDANIE_L8.md`](docs/SPRAWOZDANIE_L8.md), [`infra/oci/HARDENING.md`](infra/oci/HARDENING.md).
+
 ## Konfiguracja (zmienne środowiskowe backendu)
 
 | Zmienna | Domyślnie | Opis |
