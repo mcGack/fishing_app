@@ -95,12 +95,8 @@ services:
 
   frontend:
     <<: *lockdown
-    read_only: true
-    tmpfs:
-      - /tmp
-      - /var/cache/nginx
-      - /var/run
-      - /run
+    # Bez read_only: entrypoint nginx-unprivileged zapisuje envsubst do /etc/nginx/conf.d.
+    # tmpfs na /var/cache/nginx zasłania client_temp z obrazu.
     mem_limit: 256m
     cpus: 0.50
 
@@ -110,7 +106,7 @@ services:
     cap_add:
       - NET_BIND_SERVICE
       - IPC_LOCK
-    read_only: true
+    # Entrypoint kompiluje VCL poza tmpfs /var/lib/varnish.
     mem_limit: 256m
     cpus: 0.50
 

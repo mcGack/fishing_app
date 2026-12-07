@@ -116,7 +116,7 @@ jobs:
                 -f docker-compose.yml \
                 -f docker-compose.hardened.yml \
                 --env-file "$SECRETS_FILE" \
-                logs --tail=80 postgres redis varnish
+                logs --tail=80 postgres redis frontend varnish
               exit 1
             fi
             sudo docker compose \
