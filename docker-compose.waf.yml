@@ -7,8 +7,9 @@ services:
     build:
       context: ./waf
       dockerfile: Dockerfile
+    # Tylko localhost. Publiczny ruch ma iść przez nginx na hoście.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${WAF_HTTP_PORT:-8080}:8080"
     environment:
       BACKEND_URL: http://backend:5000
       FRONTEND_URL: http://frontend:8080

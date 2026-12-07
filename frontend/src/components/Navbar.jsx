@@ -14,6 +14,7 @@ export default function Navbar({ activeTab, setActiveTab, userRole }) {
 
   return (
     <nav style={{ display: 'flex', gap: '8px' }}>
+      <button style={navBtnStyle('account')} onClick={() => setActiveTab('account')}>Moje dane</button>
       <button style={navBtnStyle('tournaments')} onClick={() => setActiveTab('tournaments')}>📅 Turnieje</button>
       <button style={navBtnStyle('chat')} onClick={() => setActiveTab('chat')}>💬 Czat</button>
       <button style={navBtnStyle('scoreboard')} onClick={() => setActiveTab('scoreboard')}>🏆 Tabela Wyników (Live)</button>

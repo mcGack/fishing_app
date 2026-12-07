@@ -6,6 +6,7 @@ import CreateTournament from './components/Admin/CreateTournament';
 import AddCatchForm from './components/Judge/AddCatchForm';
 import LoginPanel from './components/Auth/LoginPanel';
 import TournamentChat from './components/Chat/TournamentChat';
+import AccountPrivacy from './components/Account/AccountPrivacy';
 import { tryRefresh, logoutRequest } from './api/client';
 import useIdleLogout from './hooks/useIdleLogout';
 
@@ -67,9 +68,14 @@ export default function App() {
                 </div>
                 <div style={{ textAlign: 'right', fontSize: '14px' }}>
                     <div>👤 {user.full_name} <span style={{ color: '#94a3b8' }}>({roleLabel})</span></div>
-                    <button onClick={() => logout()} style={{ marginTop: '6px', background: '#ef4444', color: '#fff', border: 'none', padding: '5px 12px', borderRadius: '4px', cursor: 'pointer' }}>
-                        Wyloguj
-                    </button>
+                    <div style={{ marginTop: '6px', display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                        <button type="button" onClick={() => setActiveTab('account')} style={{ background: 'transparent', color: '#fecaca', border: '1px solid #fecaca', padding: '5px 12px', borderRadius: '4px', cursor: 'pointer' }}>
+                            Usuń konto
+                        </button>
+                        <button type="button" onClick={() => logout()} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '5px 12px', borderRadius: '4px', cursor: 'pointer' }}>
+                            Wyloguj
+                        </button>
+                    </div>
                 </div>
             </header>
 
@@ -92,6 +98,7 @@ export default function App() {
                         : <p>Wybierz turniej na liście, aby wejść do czatu.</p>
                 )}
 
+                {activeTab === 'account' && <AccountPrivacy onDeleted={(message) => logout(message)} />}
                 {activeTab === 'add-catch' && user.role !== 'ANGLER' && <AddCatchForm tournament={selectedTournament} />}
                 {activeTab === 'admin' && user.role === 'ADMIN' && <CreateTournament />}
             </main>
