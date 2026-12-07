@@ -105,8 +105,18 @@ jobs:
             git checkout master
             git pull --ff-only origin master
             bash infra/oci/check-secrets.sh prepare "$APP_DIR" "$SECRETS_FILE"
-            sudo docker compose --env-file "$SECRETS_FILE" up -d --build
-            sudo docker compose --env-file "$SECRETS_FILE" ps
+            # L8: CIS/STIG na hoście (sysctl, sshd). Idempotentne.
+            sudo bash infra/oci/apply-hardening.sh || true
+            sudo docker compose \
+              -f docker-compose.yml \
+              -f docker-compose.hardened.yml \
+              --env-file "$SECRETS_FILE" \
+              up -d --build
+            sudo docker compose \
+              -f docker-compose.yml \
+              -f docker-compose.hardened.yml \
+              --env-file "$SECRETS_FILE" \
+              ps
             # Frontend na tej VM mapuje host :80 -> kontener :8080
             for i in $(seq 1 40); do
               if curl -fsS http://127.0.0.1/healthz >/dev/null \
@@ -116,7 +126,11 @@ jobs:
               fi
               sleep 3
             done
-            echo "smoke timeout"; sudo docker compose --env-file "$SECRETS_FILE" logs --tail=80; exit 1
+            echo "smoke timeout"; sudo docker compose \
+              -f docker-compose.yml \
+              -f docker-compose.hardened.yml \
+              --env-file "$SECRETS_FILE" \
+              logs --tail=80; exit 1
 
   deploy:
     needs: [test, dast]

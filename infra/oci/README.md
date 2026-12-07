@@ -39,7 +39,7 @@ DAST nigdy nie celuje w produkcję. Baseline (pasywny) jest bezpieczny na wspó�
 
 ## Automatyczny deploy na VM (SSH) – to, czego używacie teraz
 
-Po zaliczonym teście i ZAP job `deploy-oracle` łączy się z Compute (`opc@ORACLE_SSH_HOST`), robi `git pull` w katalogu aplikacji i `sudo docker compose --env-file /home/opc/secrets/fishing.env up -d --build`, potem smoke na `http://127.0.0.1/healthz`.
+Po zaliczonym teście i ZAP job `deploy-oracle` łączy się z Compute (`opc@ORACLE_SSH_HOST`), robi `git pull`, `sudo bash infra/oci/apply-hardening.sh` i `sudo docker compose -f docker-compose.yml -f docker-compose.hardened.yml --env-file /home/opc/secrets/fishing.env up -d --build`, potem smoke na `http://127.0.0.1/healthz`.
 
 Sekretów nie ma w GitHubie ani w klonie repozytorium. Aplikacja dostaje je ze środowiska kontenera. Compose wczytuje je z pliku na dysku VM.
 
@@ -100,6 +100,11 @@ Zmiana wchodzi na VM dopiero po merge do `master` i po kliknięciu **Review depl
 | `.github/workflows/deploy.yml` | testy + Trivy + DAST + **deploy-oracle (SSH)** + deploy Azure |
 | `infra/oci/check-secrets.sh` | odrzuca sekret w klonie Gita, słaby `JWT_SECRET` i plik inny niż `600` |
 | `infra/oci/fishing.env.example` | wzór pliku, który na VM ląduje w `/home/opc/secrets/fishing.env` |
+| `infra/oci/HARDENING.md` | L8 – jak zastosować CIS/STIG na hoście |
+| `infra/oci/apply-hardening.sh` | instaluje sysctl, sshd drop-in, jail SSH |
+| `infra/oci/verify-hardening.sh` | sprawdza CapDrop / read_only / brak publish Postgres |
+| `docker-compose.hardened.yml` | L8 – overlay CIS Docker + Redis AUTH |
+| `docs/SPRAWOZDANIE_L8.md` | L8 – macierz CIS / STIG / producent |
 | `.github/workflows/oci-deploy.yml` | push do OCIR i start pipeline DevOps (gdy `OCI_TENANCY_NAMESPACE` jest ustawione) |
 | `.zap/rules.tsv` | świadomie zaakceptowane alerty ZAP (reszta blokuje) |
 | `docker-compose.dast.yml` | HSTS max-age na czas skanu CI |
