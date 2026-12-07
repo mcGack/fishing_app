@@ -16,6 +16,13 @@ x-lockdown: &lockdown
 services:
   postgres:
     <<: *lockdown
+    # Obraz startuje jako root i schodzi na postgres (su-exec). Bez tych capów proces pada od razu.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     # CIS: baza niewystawiona na host
     ports: !reset []
     # CIS PostgreSQL-oriented: logi auth + SCRAM
@@ -34,6 +41,12 @@ services:
 
   redis:
     <<: *lockdown
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     # CIS / zalecenia Redis: requirepass (hasło z env)
     command:
       - redis-server
@@ -93,6 +106,10 @@ services:
 
   varnish:
     <<: *lockdown
+    # port 80 jako użytkownik varnish + mlock
+    cap_add:
+      - NET_BIND_SERVICE
+      - IPC_LOCK
     read_only: true
     mem_limit: 256m
     cpus: 0.50
