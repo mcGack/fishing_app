@@ -33,7 +33,8 @@ if [ -z "$SSHD_D" ]; then
     echo "Include /etc/ssh/sshd_config.d/*.conf" >> /etc/ssh/sshd_config
   fi
 fi
-install -m 644 "$H/sshd/99-fishing-stig.conf" "$SSHD_D/99-fishing-stig.conf"
+install -m 644 "$H/sshd/00-fishing-stig.conf" "$SSHD_D/00-fishing-stig.conf"
+rm -f "$SSHD_D/99-fishing-stig.conf"
 if command -v sshd >/dev/null 2>&1; then
   sshd -t
 fi
@@ -44,7 +45,7 @@ elif systemctl is-active --quiet ssh 2>/dev/null; then
 else
   echo "sshd nie działa jako systemd – zrestartuj ręcznie po weryfikacji klucza SSH" >&2
 fi
-echo "sshd OK ($SSHD_D/99-fishing-stig.conf)"
+echo "sshd OK ($SSHD_D/00-fishing-stig.conf)"
 
 echo "== fail2ban SSH (jeśli zainstalowany) =="
 if command -v fail2ban-client >/dev/null 2>&1 && [ -d /etc/fail2ban/jail.d ]; then

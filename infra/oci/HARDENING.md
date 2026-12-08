@@ -67,7 +67,7 @@ cd /home/opc/app
 sudo bash infra/oci/apply-hardening.sh
 # instaluje:
 #   /etc/sysctl.d/99-fishing-hardening.conf
-#   /etc/ssh/sshd_config.d/99-fishing-stig.conf
+#   /etc/ssh/sshd_config.d/00-fishing-stig.conf
 #   /etc/fail2ban/jail.d/sshd-fishing.local  (jeśli fail2ban jest na hoście)
 
 sudo docker compose \
